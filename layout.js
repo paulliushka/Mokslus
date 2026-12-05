@@ -2,17 +2,24 @@
 (function () {
     "use strict";
 
-    // Jei config.js jau apibrėžė API_URL, naudojame jį; kitu atveju - fallback
     const API = (typeof API_URL !== "undefined") ? API_URL : "https://api.pranskaitis.lt";
 
-    // Nustatome aktyvų puslapį pagal URL
+    // Puslapiai, kuriems nereikia layout'o
+    const PUBLIC_PAGES = ["index", "404", ""];
+
+    // Kur nukreipti vartotoją pagal rolę (vietoj dashboard)
+    const ROLE_HOME = {
+        student: "timetables",
+        teacher: "lessons",
+        administrator: "users"
+    };
+
     function getCurrentPage() {
         const path = window.location.pathname;
-        const file = path.split("/").pop() || "dashboard";
-        return file.replace(/\.html$/i, "").replace(/\/$/, "") || "dashboard";
+        const file = path.split("/").pop() || "index";
+        return file.replace(/\.html$/i, "").replace(/\/$/, "") || "index";
     }
 
-    // Įkeliame HTML fragmentą į elementą
     async function loadPartial(url, target) {
         if (!target) return;
         try {
@@ -24,27 +31,30 @@
         }
     }
 
-    // Gauname vartotojo info ir atnaujiname header'į + sidebar'ą
     async function loadUser() {
         let user = null;
         try {
             const res = await fetch(`${API}/profile`, { credentials: "include" });
-            if (res.ok) {
-                user = await res.json();
-            }
+            if (res.ok) user = await res.json();
         } catch (err) {
             console.warn("[layout] Nepavyko gauti profilio", err);
         }
 
-        // Jei vartotojas neprisijungęs - nukreipiame į login (išskyrus login/404 puslapius)
         const page = getCurrentPage();
-        const publicPages = ["index", "404", ""];
-        if (!user && !publicPages.includes(page)) {
+
+        // Jei neprisijungęs – į login
+        if (!user && !PUBLIC_PAGES.includes(page)) {
             window.location.replace("/");
             return;
         }
 
         if (!user) return;
+
+        // Jei vartotojas kažkaip atsidūrė dashboard puslapyje – nukreipiame į rolės namus
+        if (page === "dashboard") {
+            window.location.replace(ROLE_HOME[user.role] || "profile");
+            return;
+        }
 
         // Header: vardas + rolė
         const nameEl = document.getElementById("site-user-name");
@@ -93,14 +103,12 @@
         }
     }
 
-    // Pagrindinė inicializacija
     async function initLayout() {
-        // Sukuriame vietas, jei jų nėra (kad nereikėtų redaguoti HTML)
         const body = document.body;
-
-        // Jei tai login/404 puslapis - nieko nedarome
         const page = getCurrentPage();
-        if (page === "index" || page === "404" || page === "") return;
+
+        // Login / 404 – nieko nedarome
+        if (PUBLIC_PAGES.includes(page)) return;
 
         // 1. Header
         let headerEl = document.getElementById("site-header");
@@ -110,15 +118,14 @@
             body.insertBefore(headerEl, body.firstChild);
         }
 
-        // 2. Apvalkalas (sidebar + content)
+        // 2. Layout wrapper (sidebar + content)
         let layoutEl = document.querySelector(".site-layout");
         let sidebarEl = document.getElementById("site-sidebar");
         let contentEl = document.querySelector(".site-content");
 
         if (!layoutEl) {
-            // Surandame esamą .container (tavo turinį) ir jį įdedame į .site-content
             const existingContainer = body.querySelector(".container");
-            
+
             layoutEl = document.createElement("div");
             layoutEl.className = "site-layout";
 
@@ -130,11 +137,9 @@
             contentEl.className = "site-content";
 
             if (existingContainer) {
-                // Perkeliame esamą turinį į .site-content
                 existingContainer.parentNode.insertBefore(layoutEl, existingContainer);
                 contentEl.appendChild(existingContainer);
             } else {
-                // Jei .container nėra, tiesiog įdedame į body
                 body.appendChild(layoutEl);
             }
 
@@ -157,11 +162,10 @@
             loadPartial("partials/footer.html", footerEl)
         ]);
 
-        // 5. Įkeliame vartotojo info (po to, kai sidebar'as jau DOM'e)
+        // 5. Vartotojo info
         await loadUser();
     }
 
-    // Paleidžiame, kai DOM paruoštas
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initLayout);
     } else {
