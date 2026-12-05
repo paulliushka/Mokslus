@@ -1338,6 +1338,41 @@ input[type="date"]::-webkit-inner-spin-button {
 .site-footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
 .site-footer a:hover { text-decoration: underline; }
 
+.site-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-primary);
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 16px;
+    letter-spacing: -0.3px;
+    transition: color 0.2s var(--ease);
+}
+
+.site-logo:hover {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+.site-logo-mark {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    object-fit: contain;
+    display: block;
+    transition: transform 0.2s var(--ease);
+}
+
+.site-logo:hover .site-logo-mark {
+    transform: scale(1.05);
+}
+
+.site-logo-text {
+    font-weight: 700;
+    letter-spacing: -0.2px;
+}
+
 /* ============================== RESPONSIVE ============================== */
 @media (max-width: 900px) {
     .site-user-name { display: none; }
