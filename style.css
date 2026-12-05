@@ -141,6 +141,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
     margin-bottom: 18px;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
+    transition: border-color 0.2s var(--ease);
 }
 
 .card:hover {
@@ -233,7 +234,10 @@ input:disabled, select:disabled, textarea:disabled,
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
-    transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
+    transition: background-color 0.18s var(--ease),
+                border-color 0.18s var(--ease),
+                color 0.18s var(--ease),
+                opacity 0.18s var(--ease);
     border: 1px solid transparent;
 }
 
@@ -815,11 +819,11 @@ tbody tr:hover { background: var(--bg-hover); }
     align-items: center;
     justify-content: space-between;
     border: 1px solid;
-    animation: toastSlideIn 0.25s var(--ease);
+    animation: toastSlideIn 0.3s var(--ease);
 }
 
 @keyframes toastSlideIn {
-    from { opacity: 0; transform: translateX(20px); }
+    from { opacity: 0; transform: translateX(16px); }
     to { opacity: 1; transform: translateX(0); }
 }
 
@@ -1199,6 +1203,7 @@ input[type="date"]::-webkit-inner-spin-button {
     position: sticky;
     top: 0;
     z-index: 100;
+    transition: background-color 0.2s var(--ease);
 }
 
 .site-header-left { display: flex; align-items: center; gap: 10px; }
@@ -1270,6 +1275,7 @@ input[type="date"]::-webkit-inner-spin-button {
     position: sticky;
     top: 60px;
     max-height: calc(100vh - 60px);
+    transition: background-color 0.2s var(--ease);
 }
 
 .site-sidebar::-webkit-scrollbar { width: 6px; }
@@ -1300,7 +1306,9 @@ input[type="date"]::-webkit-inner-spin-button {
     font-size: 13.5px;
     font-weight: 500;
     border-left: 2px solid transparent;
-    transition: background-color 0.1s var(--ease), color 0.1s var(--ease);
+    transition: background-color 0.18s var(--ease),
+                color 0.18s var(--ease),
+                border-color 0.18s var(--ease);
 }
 .site-nav-link:hover {
     background: var(--bg-hover);
@@ -1322,8 +1330,29 @@ input[type="date"]::-webkit-inner-spin-button {
     opacity: 0.85;
 }
 
-.site-content { flex: 1; min-width: 0; overflow-x: auto; background: var(--bg-main); }
-.site-content .container { max-width: 1160px; margin: 28px auto; padding: 0 20px; }
+.site-content {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    background: var(--bg-main);
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.35s var(--ease), transform 0.35s var(--ease);
+    will-change: opacity, transform;
+}
+
+.site-content.site-content-ready {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.site-content .container {
+    max-width: 1160px;
+    margin: 28px auto;
+    padding: 0 20px;
+    min-height: 60vh;
+    transition: opacity 0.3s var(--ease);
+}
 
 .site-footer {
     background: var(--bg-alt);
@@ -1371,6 +1400,16 @@ input[type="date"]::-webkit-inner-spin-button {
 .site-logo-text {
     font-weight: 700;
     letter-spacing: -0.2px;
+}
+
+/* ============================== LAYOUT LOADING FALLBACK ============================== */
+html.layout-loading .site-content {
+    opacity: 0;
+}
+
+html.layout-loading.layout-fallback .site-content {
+    opacity: 1;
+    transform: none;
 }
 
 /* ============================== RESPONSIVE ============================== */
@@ -1433,5 +1472,17 @@ input[type="date"]::-webkit-inner-spin-button {
 
     .site-header, .site-sidebar, .site-footer, .site-logout-btn { display: none !important; }
     .site-layout { display: block; }
-    .site-content { overflow: visible; }
+    .site-content { overflow: visible; opacity: 1 !important; transform: none !important; }
+}
+
+/* ============================== REDUCED MOTION ============================== */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

@@ -14,6 +14,8 @@
         administrator: "users"
     };
 
+    let contentRevealed = false;
+
     function getCurrentPage() {
         const path = window.location.pathname;
         const file = path.split("/").pop() || "index";
@@ -29,6 +31,15 @@
         } catch (err) {
             console.warn("[layout] Nepavyko įkelti", url, err);
         }
+    }
+
+    // Švelnus turinio pasirodymas (vieną kartą)
+    function revealContent() {
+        if (contentRevealed) return;
+        contentRevealed = true;
+        document.documentElement.classList.remove("layout-loading");
+        const content = document.querySelector(".site-content");
+        if (content) content.classList.add("site-content-ready");
     }
 
     async function loadUser() {
@@ -110,6 +121,9 @@
         // Login / 404 – nieko nedarome
         if (PUBLIC_PAGES.includes(page)) return;
 
+        // Iš karto paslepiame turinį, kad nebūtų „flash of unstyled content“
+        document.documentElement.classList.add("layout-loading");
+
         // 1. Header
         let headerEl = document.getElementById("site-header");
         if (!headerEl) {
@@ -164,6 +178,12 @@
 
         // 5. Vartotojo info
         await loadUser();
+
+        // 6. Švelniai parodome turinį
+        requestAnimationFrame(revealContent);
+
+        // 7. Fallback – jei kažkas užstrigo, vis tiek parodome po 1.5s
+        setTimeout(revealContent, 1500);
     }
 
     if (document.readyState === "loading") {
