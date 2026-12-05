@@ -3,28 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tvarkaraštis</title>
+    <title>Tvarkaraščiai</title>
     <link rel="icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="layout.css">
     <link rel="manifest" href="manifest.json">
     <script src="config.js" defer></script>
+    <script src="layout.js" defer></script>
     <script src="calendar.js" defer></script>
     <script src="select.js" defer></script>
     <script src="toast.js" defer></script>
 </head>
 <body>
     <div class="container">
-        <h1>Pamokų tvarkaraštis ir valdymas</h1>
+        <h1>Tvarkaraščiai</h1>
 
-        <div class="card d-none" id="createTimetableCard">
-            <h2>Pridėti naują pamoką į tvarkaraštį</h2>
-            <form id="addTimetableForm" novalidate>
-                <div class="tt-form-grid">
+        <div id="teacherSection" class="d-none">
+            <div class="card">
+                <h2>Pridėti pamoką į tvarkaraštį</h2>
+
+                <form id="addTimetableForm" novalidate>
                     <div class="form-group">
                         <label for="groupSelect">Grupė</label>
                         <select id="groupSelect" required></select>
                     </div>
+
                     <div class="form-group">
                         <label for="daySelect">Savaitės diena</label>
                         <select id="daySelect" required>
@@ -35,6 +39,7 @@
                             <option value="Penktadienis">Penktadienis</option>
                         </select>
                     </div>
+
                     <div class="form-group">
                         <label for="lessonOrder">Pamoka ir laikas</label>
                         <select id="lessonOrder" required>
@@ -48,129 +53,112 @@
                             <option value="7 pamoka (15:10-15:55)">7 pamoka (15:10 - 15:55)</option>
                         </select>
                     </div>
+
                     <div class="form-group">
                         <label for="classroom">Kabinetas</label>
                         <input type="text" id="classroom" maxlength="30" placeholder="pvz. 214 kab.">
                     </div>
+
                     <div class="form-group">
-                        <label for="teacherSelect">Mokytojas</label>
+                        <label for="teacherSelect">Mokytojas (Pavadavimas)</label>
                         <select id="teacherSelect" required></select>
-                        <div class="hint-text">Pasirinkite kitą mokytoją, jei norite pavaduoti.</div>
+                        <div class="hint-text">Pasirinkite kitą mokytoją, jei jis ves šią pamoką (pavaduos).</div>
                     </div>
-                    <div class="form-group">
-                        <label for="startDate">Galioja nuo</label>
-                        <input type="date" id="startDate">
+
+                    <div class="grid-2-cols-gap10">
+                        <div class="form-group">
+                            <label for="startDate">Galioja nuo</label>
+                            <input type="date" id="startDate">
+                        </div>
+                        <div class="form-group">
+                            <label for="endDate">Galioja iki</label>
+                            <input type="date" id="endDate">
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="endDate">Galioja iki</label>
-                        <input type="date" id="endDate">
+
+                    <div class="mt-15">
+                        <button type="submit" class="btn btn-primary" id="addBtn">Pridėti pamoką</button>
                     </div>
-                </div>
-                <button type="submit" class="btn btn-primary mt-12" id="submitTimetableBtn">Pridėti į tvarkaraštį</button>
-            </form>
+                </form>
+            </div>
         </div>
 
         <div class="card">
-            <h2>Savaitės pamokos</h2>
-            <div id="timetableContainer"></div>
-        </div>
+            <h2>Tvarkaraštis</h2>
 
-        <a href="dashboard" class="btn-back">← Grįžti į pagrindinį</a>
+            <div id="timetablesContainer"></div>
+        </div>
     </div>
 
     <script>
-        let userRole = '';
-        let currentUserId = null;
+        let currentUser = {};
         let allTimetables = [];
-        let submittingTimetable = false;
+        let allGroups = [];
+        let allTeachers = [];
+        let submitting = false;
 
         async function init() {
             try {
-                const resProfile = await fetch(`${API_URL}/profile`, { credentials: 'include' });
-                if (!resProfile.ok) { window.location.href = '/'; return; }
-                const user = await resProfile.json();
-                userRole = user.role;
-                currentUserId = Number(user.user_id);
-
-                if (user.role !== 'teacher' && user.role !== 'student') {
-                    showToast('Puslapis pasiekiamas tik mokiniams ir mokytojams.', 'error');
-                    window.location.href = 'dashboard';
-                    return;
-                }
-
-                if (user.role === 'teacher') {
-                    document.getElementById('createTimetableCard').classList.remove('d-none');
-                    await loadFormDropdowns();
-                }
-
-                await loadTimetables();
-
-                if (typeof initCustomSelects === 'function') initCustomSelects();
-                if (typeof initCalendarPickers === 'function') initCalendarPickers();
-
-                document.getElementById('addTimetableForm').addEventListener('submit', handleSaveTimetable);
+                const res = await fetch(`${API_URL}/profile`, { credentials: 'include' });
+                if (!res.ok) { window.location.href = '/'; return; }
+                currentUser = await res.json();
             } catch (err) {
-                showToast('Nepavyko užkrauti tvarkaraščio.', 'error');
+                window.location.href = '/';
+                return;
             }
+
+            if (currentUser.role === 'teacher') {
+                document.getElementById('teacherSection').classList.remove('d-none');
+                await loadGroupsAndTeachers();
+                setupAddForm();
+            }
+
+            await loadTimetables();
+            if (typeof initCalendarPickers === 'function') initCalendarPickers();
+            if (typeof initCustomSelects === 'function') initCustomSelects();
         }
 
-        async function loadFormDropdowns() {
+        async function loadGroupsAndTeachers() {
             try {
                 const [resGroups, resTeachers] = await Promise.all([
                     fetch(`${API_URL}/groups`, { credentials: 'include' }),
                     fetch(`${API_URL}/teachers`, { credentials: 'include' })
                 ]);
-                if (!resGroups.ok || !resTeachers.ok) throw new Error('bad status');
+                if (resGroups.ok) allGroups = await resGroups.json();
+                if (resTeachers.ok) allTeachers = await resTeachers.json();
+                if (!Array.isArray(allGroups)) allGroups = [];
+                if (!Array.isArray(allTeachers)) allTeachers = [];
 
-                const groups = await resGroups.json();
-                const teachers = await resTeachers.json();
-
-                const gSelect = document.getElementById('groupSelect');
-                gSelect.replaceChildren();
-                if (!Array.isArray(groups) || groups.length === 0) {
+                const groupSelect = document.getElementById('groupSelect');
+                groupSelect.replaceChildren();
+                allGroups.forEach(g => {
                     const opt = document.createElement('option');
-                    opt.value = '';
-                    opt.textContent = '-- Neturite grupių --';
-                    gSelect.appendChild(opt);
-                } else {
-                    groups.forEach(g => {
-                        const opt = document.createElement('option');
-                        opt.value = g.group_id;
-                        opt.textContent = `${g.group_name} (${g.class})`;
-                        gSelect.appendChild(opt);
-                    });
-                }
+                    opt.value = g.group_id;
+                    opt.textContent = `${g.group_name} (${g.class})`;
+                    groupSelect.appendChild(opt);
+                });
 
-                const tSelect = document.getElementById('teacherSelect');
-                tSelect.replaceChildren();
-                teachers.forEach(t => {
+                const teacherSelect = document.getElementById('teacherSelect');
+                teacherSelect.replaceChildren();
+                allTeachers.forEach(t => {
                     const opt = document.createElement('option');
                     opt.value = t.user_id;
-                    opt.textContent = `${t.name} ${t.surname}${Number(t.user_id) === currentUserId ? ' (aš)' : ''}`;
-                    tSelect.appendChild(opt);
+                    opt.textContent = `${t.name} ${t.surname}${Number(t.user_id) === Number(currentUser.user_id) ? ' (aš)' : ''}`;
+                    if (Number(t.user_id) === Number(currentUser.user_id)) opt.selected = true;
+                    teacherSelect.appendChild(opt);
                 });
-                tSelect.value = String(currentUserId);
             } catch (err) {
-                showToast('Nepavyko užkrauti duomenų.', 'error');
+                showToast('Nepavyko užkrauti grupių/mokytojų.', 'error');
             }
         }
 
-        async function loadTimetables() {
-            try {
-                const resTt = await fetch(`${API_URL}/timetables`, { credentials: 'include' });
-                if (resTt.status === 401) { window.location.href = '/'; return; }
-                if (!resTt.ok) throw new Error('bad status');
-                const data = await resTt.json();
-                allTimetables = Array.isArray(data) ? data : [];
-                renderTimetableByDays(allTimetables);
-            } catch (err) {
-                showToast('Nepavyko užkrauti įrašų.', 'error');
-            }
+        function setupAddForm() {
+            document.getElementById('addTimetableForm').addEventListener('submit', handleAdd);
         }
 
-        async function handleSaveTimetable(e) {
+        async function handleAdd(e) {
             e.preventDefault();
-            if (submittingTimetable) return;
+            if (submitting) return;
 
             const data = {
                 group_id: document.getElementById('groupSelect').value,
@@ -191,10 +179,10 @@
                 return;
             }
 
-            submittingTimetable = true;
-            const btn = document.getElementById('submitTimetableBtn');
+            submitting = true;
+            const btn = document.getElementById('addBtn');
             btn.disabled = true;
-            btn.textContent = 'Saugoma...';
+            btn.textContent = 'Pridedama...';
 
             try {
                 const res = await fetch(`${API_URL}/timetables/add`, {
@@ -204,132 +192,141 @@
                     body: JSON.stringify(data)
                 });
                 const result = await res.json().catch(() => ({}));
-
                 if (res.ok) {
-                    showToast('Tvarkaraščio įrašas sėkmingai sukurtas!', 'success');
-                    e.target.reset();
-                    document.getElementById('teacherSelect').value = String(currentUserId);
+                    showToast('Pamoka pridėta!', 'success');
+                    document.getElementById('addTimetableForm').reset();
                     await loadTimetables();
                 } else {
-                    showToast(result.message || 'Nepavyko išsaugoti.', 'error');
+                    showToast(result.message || 'Nepavyko pridėti pamokos.', 'error');
                 }
             } catch (err) {
-                showToast('Tinklo klaida.', 'error');
+                showToast('Nepavyko prisijungti prie serverio.', 'error');
             } finally {
-                submittingTimetable = false;
+                submitting = false;
                 btn.disabled = false;
-                btn.textContent = 'Pridėti į tvarkaraštį';
+                btn.textContent = 'Pridėti pamoką';
             }
         }
 
-        function makeElement(tag, className, text) {
-            const el = document.createElement(tag);
-            if (className) el.className = className;
-            if (text != null) el.textContent = text;
-            return el;
+        async function loadTimetables() {
+            try {
+                const res = await fetch(`${API_URL}/timetables`, { credentials: 'include' });
+                if (res.status === 401) { window.location.href = '/'; return; }
+                if (!res.ok) throw new Error('bad status');
+                allTimetables = await res.json();
+                if (!Array.isArray(allTimetables)) allTimetables = [];
+                renderTimetables();
+            } catch (err) {
+                showToast('Nepavyko užkrauti tvarkaraščio.', 'error');
+            }
         }
 
-        function renderTimetableByDays(timetables) {
-            const container = document.getElementById('timetableContainer');
+        function renderTimetables() {
+            const container = document.getElementById('timetablesContainer');
             container.replaceChildren();
 
-            if (timetables.length === 0) {
-                const empty = document.createElement('div');
-                empty.className = 'empty-state';
+            if (allTimetables.length === 0) {
+                const wrap = document.createElement('div');
+                wrap.className = 'empty-state';
 
                 const icon = document.createElement('div');
                 icon.className = 'empty-icon';
                 icon.textContent = '📅';
 
                 const h3 = document.createElement('h3');
-                h3.textContent = 'Tvarkaraščio įrašų nėra';
+                h3.textContent = 'Tvarkaraštis tuščias';
 
                 const p = document.createElement('p');
-                p.textContent = userRole === 'teacher'
-                    ? 'Pridėkite pamokų naudodamiesi forma aukščiau.'
+                p.textContent = currentUser.role === 'teacher'
+                    ? 'Pridėkite pamokų naudodami formą aukščiau.'
                     : 'Kai mokytojai sudarys tvarkaraštį, jis atsiras čia.';
 
-                empty.appendChild(icon);
-                empty.appendChild(h3);
-                empty.appendChild(p);
-                container.appendChild(empty);
+                wrap.appendChild(icon);
+                wrap.appendChild(h3);
+                wrap.appendChild(p);
+                container.appendChild(wrap);
                 return;
             }
 
-            const days = ['Pirmadienis', 'Antradienis', 'Trečiadienis', 'Ketvirtadienis', 'Penktadienis'];
+            const dayOrder = ['Pirmadienis', 'Antradienis', 'Trečiadienis', 'Ketvirtadienis', 'Penktadienis'];
+            const grouped = {};
+            allTimetables.forEach(t => {
+                const day = t.day_of_week || 'Kita';
+                if (!grouped[day]) grouped[day] = [];
+                grouped[day].push(t);
+            });
 
-            days.forEach(day => {
-                const dayItems = timetables.filter(t => t.day_of_week === day);
-                dayItems.sort((a, b) => (a.lesson_order || '').localeCompare(b.lesson_order || ''));
+            dayOrder.forEach(day => {
+                if (!grouped[day]) return;
+                const lessons = grouped[day].sort((a, b) =>
+                    String(a.lesson_order || '').localeCompare(String(b.lesson_order || '')));
 
-                const dayDiv = document.createElement('div');
-                dayDiv.className = 'day-section';
+                const daySection = document.createElement('div');
+                daySection.className = 'timetable-day';
 
-                const title = document.createElement('div');
-                title.className = 'day-title';
-                title.appendChild(document.createTextNode(day));
-                const count = makeElement('span', 'day-count',
-                    dayItems.length === 0 ? '(nėra pamokų)' : `(${dayItems.length})`);
-                title.appendChild(count);
-                dayDiv.appendChild(title);
+                const dayTitle = document.createElement('h3');
+                dayTitle.textContent = day;
+                dayTitle.className = 'timetable-day-title';
+                daySection.appendChild(dayTitle);
 
-                if (dayItems.length === 0) {
-                    const empty = makeElement('div', '', 'Šią dieną pamokų nėra.');
-                    empty.style.cssText = 'color: var(--text-muted); font-style: italic; padding: 6px 0;';
-                    dayDiv.appendChild(empty);
-                } else {
-                    const listDiv = document.createElement('div');
-                    listDiv.className = 'lesson-grid-list';
+                const tableWrap = document.createElement('div');
+                tableWrap.className = 'table-responsive';
 
-                    dayItems.forEach(t => {
-                        listDiv.appendChild(renderLessonCard(t));
-                    });
-                    dayDiv.appendChild(listDiv);
-                }
-                container.appendChild(dayDiv);
+                const table = document.createElement('table');
+                const thead = document.createElement('thead');
+                const headerRow = document.createElement('tr');
+                ['Pamoka', 'Grupė', 'Kabinetas', 'Mokytojas', 'Galioja', 'Veiksmai'].forEach(h => {
+                    const th = document.createElement('th');
+                    th.textContent = h;
+                    headerRow.appendChild(th);
+                });
+                thead.appendChild(headerRow);
+                table.appendChild(thead);
+
+                const tbody = document.createElement('tbody');
+                lessons.forEach(t => {
+                    const tr = document.createElement('tr');
+
+                    tr.appendChild(makeCell('Pamoka', document.createTextNode(t.lesson_order || '-')));
+                    tr.appendChild(makeCell('Grupė', document.createTextNode(t.group_display || '-')));
+                    tr.appendChild(makeCell('Kabinetas', document.createTextNode(t.classroom || '-')));
+                    tr.appendChild(makeCell('Mokytojas', document.createTextNode(t.teacher || '-')));
+                    tr.appendChild(makeCell('Galioja', document.createTextNode(
+                        `${t.start_date || '–'} / ${t.end_date || '–'}`)));
+
+                    const actions = document.createElement('div');
+                    actions.className = 'flex-gap-4';
+
+                    if (t.is_owner) {
+                        const editLink = document.createElement('a');
+                        editLink.href = `edit_timetable?timetable_id=${t.timetable_id}`;
+                        editLink.className = 'btn btn-secondary';
+                        editLink.textContent = 'Redaguoti';
+                        actions.appendChild(editLink);
+                    } else {
+                        const viewLink = document.createElement('a');
+                        viewLink.href = `edit_timetable?timetable_id=${t.timetable_id}`;
+                        viewLink.className = 'btn btn-secondary';
+                        viewLink.textContent = 'Peržiūrėti';
+                        actions.appendChild(viewLink);
+                    }
+
+                    tr.appendChild(makeCell('Veiksmai', actions));
+                    tbody.appendChild(tr);
+                });
+
+                table.appendChild(tbody);
+                tableWrap.appendChild(table);
+                daySection.appendChild(tableWrap);
+                container.appendChild(daySection);
             });
         }
 
-        function renderLessonCard(t) {
-            const card = document.createElement('div');
-            const isOwner = t.is_owner === true;
-            const isTeacher = userRole === 'teacher';
-            const isSubstitute = t.owner_id && t.teacher_id && Number(t.owner_id) !== Number(t.teacher_id);
-
-            card.className = 'lesson-item-card';
-            if (isTeacher) {
-                card.classList.add('clickable');
-                card.title = isOwner ? 'Spauskite norėdami redaguoti' : 'Spauskite norėdami peržiūrėti';
-                card.addEventListener('click', () => {
-                    window.location.href = `edit_timetable?timetable_id=${encodeURIComponent(t.timetable_id)}`;
-                });
-            }
-
-            const groupLine = makeElement('div', 'lesson-group');
-            groupLine.appendChild(document.createTextNode(t.group_display || '-'));
-            if (isTeacher) {
-                if (isOwner) {
-                    groupLine.appendChild(makeElement('span', 'owner-badge', 'Savininkas'));
-                }
-                if (isSubstitute) {
-                    groupLine.appendChild(makeElement('span', 'substitute-badge', 'Pavaduotojas'));
-                }
-            }
-            card.appendChild(groupLine);
-
-            const orderLine = makeElement('div', 'lesson-order', `Laikas: ${t.lesson_order || '-'}`);
-            card.appendChild(orderLine);
-            card.appendChild(makeElement('div', 'lesson-meta', `Kabinetas: ${t.classroom || '-'}`));
-            card.appendChild(makeElement('div', 'lesson-meta', `Mokytojas: ${t.teacher || '-'}`));
-
-            if (t.start_date) {
-                const validity = t.end_date
-                    ? `Galioja: ${t.start_date} iki ${t.end_date}`
-                    : `Galioja nuo: ${t.start_date}`;
-                card.appendChild(makeElement('div', 'lesson-dates', validity));
-            }
-
-            return card;
+        function makeCell(label, child) {
+            const td = document.createElement('td');
+            td.setAttribute('data-label', label);
+            td.appendChild(child);
+            return td;
         }
 
         window.addEventListener('load', init);

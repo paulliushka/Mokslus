@@ -7,8 +7,10 @@
     <link rel="icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="layout.css">
     <link rel="manifest" href="manifest.json">
     <script src="config.js" defer></script>
+    <script src="layout.js" defer></script>
     <script src="calendar.js" defer></script>
     <script src="select.js" defer></script>
     <script src="toast.js" defer></script>
@@ -100,8 +102,6 @@
                 <p class="text-muted-italic">Kraunama...</p>
             </div>
         </div>
-
-        <a href="dashboard" class="btn-back">← Grįžti į pagrindinį</a>
     </div>
 
     <script>
@@ -195,9 +195,6 @@
             }
         });
 
-        // ============================================================
-        // AKTYVŪS ĮRENGINIAI
-        // ============================================================
         function formatDate(iso) {
             if (!iso) return '';
             const d = new Date(iso);

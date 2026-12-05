@@ -7,8 +7,10 @@
     <link rel="icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="layout.css">
     <link rel="manifest" href="manifest.json">
     <script src="config.js" defer></script>
+    <script src="layout.js" defer></script>
     <script src="calendar.js" defer></script>
     <script src="select.js" defer></script>
     <script src="toast.js" defer></script>
@@ -87,8 +89,6 @@
                 </table>
             </div>
         </div>
-
-        <a href="dashboard" class="btn-back">← Grįžti į pagrindinį</a>
     </div>
 
     <script>
@@ -255,21 +255,112 @@
             const total = boxes.length;
 
             const info = document.getElementById('selectionInfo');
-            info.textContent = total === 0
-                ? ''
-                : `Pasirinkta: ${checked} / ${total}`;
+            info.textContent = `Pasirinkta: ${checked} / ${total}`;
+        }
 
-            const toggleBtn = document.getElementById('toggleAllBtn');
-            if (total === 0) {
-                toggleBtn.disabled = true;
-                toggleBtn.textContent = 'Pasirinkti visus';
-            } else if (checked === total) {
-                toggleBtn.disabled = false;
-                toggleBtn.textContent = 'Nuimti visus';
-            } else {
-                toggleBtn.disabled = false;
-                toggleBtn.textContent = 'Pasirinkti visus';
+        async function loadGroups() {
+            try {
+                const response = await fetch(`${API_URL}/groups`, { credentials: 'include' });
+                if (response.status === 401) { window.location.href = '/'; return; }
+                if (!response.ok) throw new Error('bad status');
+                allGroups = await response.json();
+                if (!Array.isArray(allGroups)) allGroups = [];
+                renderGroups(allGroups);
+            } catch (error) {
+                showToast('Nepavyko užkrauti grupių.', 'error');
             }
+        }
+
+        function populateClassFilter() {
+            const classSet = new Set(allGroups.map(g => g.class).filter(Boolean));
+            const select = document.getElementById('filter_class');
+            select.replaceChildren();
+
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = '-- Visos klasės --';
+            select.appendChild(placeholder);
+
+            Array.from(classSet).sort().forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = `${c} klasė`;
+                select.appendChild(opt);
+            });
+        }
+
+        function makeCell(label, child) {
+            const td = document.createElement('td');
+            td.setAttribute('data-label', label);
+            td.appendChild(child);
+            return td;
+        }
+
+        function renderGroups(groups) {
+            const tbody = document.getElementById('groupsTableBody');
+            tbody.replaceChildren();
+
+            if (groups.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 4;
+                td.className = 'empty-row';
+                td.textContent = 'Grupių nerasta.';
+                td.style.textAlign = 'center';
+                td.style.fontStyle = 'italic';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+
+            groups.forEach(g => {
+                const tr = document.createElement('tr');
+
+                tr.appendChild(makeCell('Grupė', document.createTextNode(g.group_name || '-')));
+
+                tr.appendChild(makeCell('Klasė', document.createTextNode(g.class || '-')));
+
+                const studentsDiv = document.createElement('div');
+                studentsDiv.className = 'task-cell';
+                studentsDiv.textContent = (g.student_names || []).join(', ') || '–';
+                tr.appendChild(makeCell('Mokiniai', studentsDiv));
+
+                const actionsDiv = document.createElement('div');
+                actionsDiv.className = 'flex-gap-4';
+
+                const editLink = document.createElement('a');
+                editLink.href = `edit_group?id=${g.group_id}`;
+                editLink.className = 'btn btn-secondary';
+                editLink.textContent = 'Redaguoti';
+                actionsDiv.appendChild(editLink);
+
+                const deleteBtn = document.createElement('button');
+                deleteBtn.type = 'button';
+                deleteBtn.className = 'btn btn-danger';
+                deleteBtn.textContent = 'Trinti';
+                deleteBtn.addEventListener('click', () => handleDelete(g));
+                actionsDiv.appendChild(deleteBtn);
+
+                tr.appendChild(makeCell('Veiksmai', actionsDiv));
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        function filterGroups() {
+            const filterClass = document.getElementById('filter_class').value;
+            const searchText = document.getElementById('filter_search').value.toLowerCase().trim();
+
+            const filtered = allGroups.filter(g => {
+                if (filterClass && g.class !== filterClass) return false;
+                if (searchText) {
+                    const combined = `${g.group_name || ''} ${(g.student_names || []).join(' ')}`.toLowerCase();
+                    if (!combined.includes(searchText)) return false;
+                }
+                return true;
+            });
+
+            renderGroups(filtered);
         }
 
         async function handleSubmit(e) {
@@ -288,10 +379,6 @@
             }
             if (!className) {
                 showToast('Pasirinkite klasę.', 'error');
-                return;
-            }
-            if (studentIds.length === 0) {
-                showToast('Pasirinkite bent vieną mokinį.', 'error');
                 return;
             }
 
@@ -313,16 +400,10 @@
                 });
                 const result = await res.json().catch(() => ({}));
                 if (res.ok) {
-                    showToast('Grupė sėkmingai sukurta!', 'success');
-
+                    showToast('Grupė sukurta!', 'success');
                     document.getElementById('createGroupForm').reset();
                     document.getElementById('students_container').replaceChildren();
-                    const msg = document.createElement('p');
-                    msg.className = 'empty-msg';
-                    msg.textContent = 'Pirmiausia pasirinkite klasę...';
-                    document.getElementById('students_container').appendChild(msg);
-                    updateSelectionInfo();
-
+                    document.getElementById('selectionInfo').textContent = '';
                     await loadGroups();
                     populateClassFilter();
                 } else {
@@ -337,177 +418,25 @@
             }
         }
 
-        async function loadGroups() {
-            try {
-                const response = await fetch(`${API_URL}/groups`, { credentials: 'include' });
-                if (response.status === 401) { window.location.href = '/'; return; }
-                if (!response.ok) throw new Error('bad status');
-                const data = await response.json();
-                allGroups = Array.isArray(data) ? data : [];
-                filterGroups();
-            } catch (error) {
-                showToast('Nepavyko užkrauti grupių.', 'error');
-            }
-        }
-
-        function populateClassFilter() {
-            const select = document.getElementById('filter_class');
-            const currentValue = select.value;
-
-            while (select.options.length > 1) {
-                select.remove(1);
-            }
-
-            const classes = [...new Set(allGroups.map(g => g.class).filter(Boolean))]
-                .sort((a, b) => String(a).localeCompare(String(b), 'lt', { numeric: true }));
-
-            classes.forEach(c => {
-                const opt = document.createElement('option');
-                opt.value = c;
-                opt.textContent = `${c} klasė`;
-                select.appendChild(opt);
-            });
-
-            if (currentValue && classes.includes(currentValue)) {
-                select.value = currentValue;
-            }
-        }
-
-        function makeCell(label, child) {
-            const td = document.createElement('td');
-            td.setAttribute('data-label', label);
-            td.appendChild(child);
-            return td;
-        }
-
-        function mutedText(text) {
-            const span = document.createElement('span');
-            span.className = 'text-muted-italic';
-            span.textContent = text;
-            return span;
-        }
-
-        function buildEmptyState(td) {
-            const wrap = document.createElement('div');
-            wrap.className = 'empty-state';
-
-            const icon = document.createElement('div');
-            icon.className = 'empty-icon';
-            icon.textContent = '🏫';
-
-            const h3 = document.createElement('h3');
-            h3.textContent = 'Grupių dar nėra';
-
-            const p = document.createElement('p');
-            p.textContent = 'Užpildykite formą aukščiau, kad sukurtumėte pirmąją grupę.';
-
-            wrap.appendChild(icon);
-            wrap.appendChild(h3);
-            wrap.appendChild(p);
-            td.appendChild(wrap);
-        }
-
-        function renderGroups(groups, emptyMessage) {
-            const tbody = document.getElementById('groupsTableBody');
-            tbody.replaceChildren();
-
-            if (groups.length === 0) {
-                const tr = document.createElement('tr');
-                const td = document.createElement('td');
-                td.colSpan = 4;
-                td.className = 'empty-row';
-
-                if (allGroups.length === 0) {
-                    buildEmptyState(td);
-                } else {
-                    td.textContent = emptyMessage;
-                }
-
-                tr.appendChild(td);
-                tbody.appendChild(tr);
-                return;
-            }
-
-            groups.forEach(g => {
-                const tr = document.createElement('tr');
-
-                const name = document.createElement('strong');
-                name.textContent = g.group_name || '-';
-                tr.appendChild(makeCell('Grupė', name));
-
-                tr.appendChild(makeCell('Klasė',
-                    document.createTextNode(g.class ? `${g.class} klasė` : '-')));
-
-                const names = Array.isArray(g.student_names) ? g.student_names : [];
-                tr.appendChild(makeCell('Mokiniai',
-                    names.length > 0
-                        ? document.createTextNode(names.join(', '))
-                        : mutedText('Grupėje mokinių nėra.')));
-
-                const actions = document.createElement('div');
-                actions.className = 'group-actions';
-
-                const editLink = document.createElement('a');
-                editLink.href = `edit_group?id=${encodeURIComponent(g.group_id)}`;
-                editLink.textContent = 'Redaguoti';
-                editLink.setAttribute('aria-label', `Redaguoti grupę ${g.group_name}`);
-                actions.appendChild(editLink);
-
-                const deleteBtn = document.createElement('button');
-                deleteBtn.type = 'button';
-                deleteBtn.className = 'delete';
-                deleteBtn.textContent = 'Ištrinti';
-                deleteBtn.setAttribute('aria-label', `Ištrinti grupę ${g.group_name}`);
-                deleteBtn.addEventListener('click', () => deleteGroup(g));
-                actions.appendChild(deleteBtn);
-
-                tr.appendChild(makeCell('Veiksmai', actions));
-                tbody.appendChild(tr);
-            });
-        }
-
-        function filterGroups() {
-            const filterClass = document.getElementById('filter_class').value;
-            const searchText = document.getElementById('filter_search').value.toLowerCase().trim();
-
-            const filtered = allGroups.filter(g => {
-                if (filterClass && String(g.class) !== String(filterClass)) return false;
-                if (searchText) {
-                    const studentsStr = (g.student_names || []).join(' ');
-                    const combined = `${g.group_name || ''} ${g.class || ''} ${studentsStr}`.toLowerCase();
-                    if (!combined.includes(searchText)) return false;
-                }
-                return true;
-            });
-
-            const noGroupsAtAll = allGroups.length === 0;
-            renderGroups(filtered, noGroupsAtAll
-                ? 'Dar neturite grupių. Užpildykite formą aukščiau.'
-                : 'Pagal pasirinktus filtrus grupių nerasta.');
-        }
-
-        async function deleteGroup(group) {
+        async function handleDelete(g) {
             if (deleting) return;
-            const question = `Ar tikrai norite ištrinti grupę „${group.group_name}“?\n\n` +
-                'Kartu bus ištrinti ir šios grupės tvarkaraščiai, pažymiai, lankomumas bei pastabos.';
-            if (!confirm(question)) return;
+            if (!confirm(`Ar tikrai norite ištrinti grupę „${g.group_name}“?`)) return;
 
             deleting = true;
             try {
-                const response = await fetch(
-                    `${API_URL}/groups/delete/${encodeURIComponent(group.group_id)}`,
-                    { method: 'DELETE', credentials: 'include' }
-                );
-                const result = await response.json().catch(() => ({}));
-
-                if (response.ok) {
+                const res = await fetch(`${API_URL}/groups/delete/${encodeURIComponent(g.group_id)}`, {
+                    method: 'DELETE',
+                    credentials: 'include'
+                });
+                const result = await res.json().catch(() => ({}));
+                if (res.ok) {
                     showToast('Grupė ištrinta.', 'success');
                     await loadGroups();
                     populateClassFilter();
                 } else {
                     showToast(result.message || 'Nepavyko ištrinti grupės.', 'error');
                 }
-            } catch (error) {
+            } catch (err) {
                 showToast('Nepavyko prisijungti prie serverio.', 'error');
             } finally {
                 deleting = false;

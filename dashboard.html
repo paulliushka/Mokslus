@@ -7,8 +7,10 @@
     <link rel="icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="layout.css">
     <link rel="manifest" href="manifest.json">
     <script src="config.js" defer></script>
+    <script src="layout.js" defer></script>
     <script src="calendar.js" defer></script>
     <script src="select.js" defer></script>
     <script src="toast.js" defer></script>
@@ -21,8 +23,6 @@
             </div>
             <div class="dashboard-right">
                 <span id="roleBadge" class="badge-role"></span>
-                <button type="button" class="logout-btn" id="logoutBtn"
-                        aria-label="Atsijungti nuo sistemos">Atsijungti</button>
             </div>
         </div>
 
@@ -121,19 +121,6 @@
                 window.location.replace('/');
             }
         }
-
-        document.getElementById('logoutBtn').addEventListener('click', async () => {
-            const btn = document.getElementById('logoutBtn');
-            btn.disabled = true;
-            btn.textContent = 'Atsijungiama...';
-            try {
-                await fetch(`${API_URL}/logout`, {
-                    method: 'POST',
-                    credentials: 'include'
-                });
-            } catch (e) { /* ignoruojame */ }
-            window.location.replace('/');
-        });
 
         window.addEventListener('load', init);
     </script>
